@@ -86,6 +86,8 @@ def description(soup, html):
     lines = [t.strip() for t in soup.get_text('\n').split('\n') if t.strip()]
     start = next((i for i, t in enumerate(lines) if '車款】' in t or t.startswith('詳細車況')), None)
     if start is None:
+        start = next((i + 1 for i in range(len(lines) - 1, -1, -1) if lines[i] == '數量'), None)
+    if start is None or start >= len(lines) or lines[start].startswith(('錯誤', '分享', '瀏覽更多')):
         return [x.strip() for x in re.split('[◎◉]', meta['content']) if x.strip()] if meta else []
     out = []
     for t in lines[start:]:
@@ -121,6 +123,27 @@ def detail(url, card, old, known):
         if wl: car['wl'] = wl
     return car
 
+def backfill(cars):
+    """原本缺內文的車，回商品頁補抓；單台失敗只記錄，不中斷。"""
+    todo = [v for v in cars if not v.get('d')]
+    done = []
+    for v in todo:
+        try:
+            soup = BeautifulSoup(html := get(f"{BASE}/collections/all/products/{handle(v['u'])}"), 'html.parser')
+        except requests.RequestException as e:
+            print('補內文失敗', v['num'], e); continue
+        d = description(soup, html)
+        if not d: continue
+        v['d'] = d; done.append(v)
+        w, wl = warning(d)
+        if w and not v.get('w'):
+            v['w'] = w
+            if wl: v['wl'] = wl
+            print('⚠ 請人工確認警示', v['num'], w)
+    if todo: print(f'缺內文 {len(todo)} 台｜本次補上 {len(done)} 台')
+    for v in done[:3]: print('範例', v['num'], v['d'][:6])
+    return bool(done)
+
 def output(changed):
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as f: f.write(f'changed={str(changed).lower()}\n')
@@ -142,7 +165,8 @@ def main():
     print(f'商城 {len(new)} 台｜新增 {len(added)}｜下架 {len(removed)}｜改價 {len(repriced)}')
     for label, hs in (('新增', added), ('下架', removed), ('改價', repriced)):
         for h in hs: print(label, h)
-    if not (added or removed or repriced):
+    filled = backfill([v for h, v in old.items() if h in new])
+    if not (added or removed or repriced or filled):
         if renamed and '--dry-run' not in sys.argv:
             open(PAGE, 'w', encoding='utf-8').write(page.replace(head, head.replace('桃園中壢店', '線上車庫')))
             return output(True)
