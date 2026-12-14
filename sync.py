@@ -1,6 +1,6 @@
 """比對商城與 site/index.html 內的資料，有變動才改寫網頁。抓取異常一律中止，保留舊版。"""
 import json, os, re, sys, time, datetime, zoneinfo
-from urllib.parse import unquote, quote
+from urllib.parse import unquote
 import requests
 from bs4 import BeautifulSoup
 
@@ -31,10 +31,15 @@ def parse_list(html):
         h = handle(a['href'])
         cards[h] = cards.get(h, '') + ' ' + a.get_text(' ', strip=True)
     out = {}
+    end = r'\s*(?:Regular\s*price|NT\$|$)'
     for h, text in cards.items():
-        t = re.search(r'【([^】]+)】\s*(.*?)\s*(?:Regular\s*price|NT\$|$)', text)
+        t = (re.search(r'【([^】]+)】\s*(.*?)' + end, text) or
+             re.search(r'([\u4e00-\u9fff]{2,6}店)[】\s]*((?:19|20)\d\d.*?)' + end, text))  # 店名少了【】
         if t and price_of(text):
             out[h] = {'s': t[1], 'title': t[2], 'p': price_of(text)}
+        elif price_of(text):
+            print('標題無法解析', h)
+            out[h] = {'s': None, 'title': None, 'p': price_of(text)}  # 仍在架上，不可當成下架
     return out
 
 def listing():
@@ -128,14 +133,14 @@ def main():
     new = listing()
     if len(new) < len(old) * 0.85:
         raise SystemExit(f'只抓到 {len(new)} 台（原 {len(old)} 台），疑似抓取異常，中止')
-    added = [h for h in new if h not in old]
+    added = [h for h in new if h not in old and new[h]['title']]
     removed = [h for h in old if h not in new]
     repriced = [h for h in new if h in old and new[h]['p'] != old[h]['p']]
     print(f'商城 {len(new)} 台｜新增 {len(added)}｜下架 {len(removed)}｜改價 {len(repriced)}')
     for label, hs in (('新增', added), ('下架', removed), ('改價', repriced)):
         for h in hs: print(label, h)
     if not (added or removed or repriced): return output(False)
-    fresh = {h: detail(f'{BASE}/products/{quote(h)}', new[h], old.get(h), data) for h in added}
+    fresh = {h: detail(f'{BASE}/collections/all/products/{h}', new[h], old.get(h), data) for h in added}
     for h in repriced: old[h]['p'] = new[h]['p']
     result = list(fresh.values()) + [v for h, v in old.items() if h in new]
     for v in fresh.values():
