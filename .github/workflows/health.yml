@@ -1,0 +1,15 @@
+name: kabi-health
+on:
+  schedule:            # UTC；等於台灣時間 09:10–21:10 每小時一次
+    - cron: '10 1-13 * * *'
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install requests==2.32.3
+      - run: python check.py
