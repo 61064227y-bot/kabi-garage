@@ -92,7 +92,12 @@ def description(soup, html):
     out = []
     for t in lines[start:]:
         if t.startswith(('錯誤', '分享', '瀏覽更多')): break
-        out.append(t)
+        # 網頁把同一句拆成多段時接回去
+        if out and not t.startswith(('◎', '◉', '📌', '🔹', '【', '此車款')) and (
+                t.startswith(('：', ':', '公里')) or out[-1].endswith(('約', '：', ':'))):
+            out[-1] += t
+        else:
+            out.append(t)
     return out
 
 def detail(url, card, old, known):
