@@ -129,6 +129,9 @@ def main():
     page = open(PAGE, encoding='utf-8').read()
     start = page.index('var DATA = ') + len('var DATA = ')
     data, end = json.JSONDecoder().raw_decode(page, start)
+    # 頁首副標改為「線上車庫」
+    head = '<span class="logo-sub">桃園中壢店</span>'
+    renamed = head in page
     old = {handle(v['u']): v for v in data}
     new = listing()
     if len(new) < len(old) * 0.85:
@@ -139,7 +142,11 @@ def main():
     print(f'商城 {len(new)} 台｜新增 {len(added)}｜下架 {len(removed)}｜改價 {len(repriced)}')
     for label, hs in (('新增', added), ('下架', removed), ('改價', repriced)):
         for h in hs: print(label, h)
-    if not (added or removed or repriced): return output(False)
+    if not (added or removed or repriced):
+        if renamed and '--dry-run' not in sys.argv:
+            open(PAGE, 'w', encoding='utf-8').write(page.replace(head, head.replace('桃園中壢店', '線上車庫')))
+            return output(True)
+        return output(False)
     fresh = {h: detail(f'{BASE}/collections/all/products/{h}', new[h], old.get(h), data) for h in added}
     for h in repriced: old[h]['p'] = new[h]['p']
     result = list(fresh.values()) + [v for h, v in old.items() if h in new]
@@ -151,7 +158,7 @@ def main():
     now = datetime.datetime.now(zoneinfo.ZoneInfo('Asia/Taipei')).strftime('%Y/%m/%d %H:%M')
     page = page[:start] + blob + page[end:]
     page = re.sub(r'資料快照 [\d/]+(?: \d\d:\d\d)?', f'資料快照 {now}', page)
-    open(PAGE, 'w', encoding='utf-8').write(page)
+    open(PAGE, 'w', encoding='utf-8').write(page.replace(head, head.replace('桃園中壢店', '線上車庫')))
     output(True)
 
 if __name__ == '__main__': main()
